@@ -18,9 +18,10 @@ Singleton {
     readonly property int workspaceChipInnerSpacing: 4
     readonly property int workspaceAppSpacing: 3
     readonly property int workspaceScratchpadGap: 8
-    readonly property int windowBoundaryHorizontalMargin: 8
+    readonly property int windowBoundaryLeftMargin: 0
+    readonly property int windowBoundaryRightMargin: 0
     readonly property int windowTitleIconGap: 4
-    readonly property int windowTitlePaddingRight: 8
+    readonly property int windowTitlePaddingRight: 12
     readonly property int windowTitleMaxLength: 25
 
     // Workspace visibility

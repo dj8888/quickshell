@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import qs.config
 import qs.services
 
@@ -11,100 +10,116 @@ Item {
     implicitWidth: visible ? CenterConfig.waveformWidth : 0
     implicitHeight: CenterConfig.waveformHeight
 
-    property real phase: 0
-    readonly property real targetPeak: scaledPeak(MediaService.peak)
-    property real visualPeak: targetPeak
-
-    Behavior on visualPeak {
-        NumberAnimation {
-            duration: root.targetPeak > root.visualPeak
-                ? CenterConfig.waveformAttackMs
-                : CenterConfig.waveformReleaseMs
-            easing.type: Easing.OutCubic
-        }
-    }
-
-    Shape {
+    Canvas {
+        id: waveform
         anchors.fill: parent
-        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
+        renderStrategy: Canvas.Threaded
 
-        ShapePath {
-            strokeColor: Theme.textBright
-            strokeWidth: 1.8
-            fillColor: "transparent"
-            capStyle: ShapePath.RoundCap
-            joinStyle: ShapePath.RoundJoin
+        Connections {
+            target: MediaService
+            function onPeakHistoryChanged() { waveform.requestPaint(); }
+        }
 
-            startX: 0
-            startY: root.height / 2
+        onPaint: {
+            const context = getContext("2d");
+            context.clearRect(0, 0, width, height);
 
-            // Each cubic segment makes one rounded crest and trough. The
-            // varying heights create six clear peaks while staying one path.
-            PathCubic {
-                x: root.width / 6; y: root.height / 2
-                control1X: root.width / 30
-                control1Y: root.height / 2 - root.waveHeight(0)
-                control2X: root.width / 15
-                control2Y: root.height / 2 + root.waveHeight(0) * 0.72
+            const samples = MediaService.peakHistory;
+            if (!samples || samples.length < 2)
+                return;
+
+            const points = [];
+            const curvePointCount = Math.min(CenterConfig.waveformCurvePoints, samples.length);
+            const centerLine = height / 2;
+            const amplitudeRange = height * 0.46;
+            const maxY = height - CenterConfig.waveformStrokeWidth / 2;
+            const minY = CenterConfig.waveformStrokeWidth / 2;
+            let rollingMean = 0;
+            for (const sample of samples)
+                rollingMean += sample.peak;
+            rollingMean /= samples.length;
+            const deviationScale = Math.max(
+                CenterConfig.waveformNoiseFloor * 4,
+                rollingMean * CenterConfig.waveformDeviationRatio
+            );
+
+            for (let i = 0; i < curvePointCount; ++i) {
+                const samplePosition = i * (samples.length - 1) / (curvePointCount - 1);
+                const centerIndex = Math.round(samplePosition);
+                const firstIndex = Math.max(0, centerIndex - 1);
+                const lastIndex = Math.min(samples.length - 1, centerIndex + 1);
+                let weightedPeak = 0;
+                let weightTotal = 0;
+
+                for (let sampleIndex = firstIndex; sampleIndex <= lastIndex; ++sampleIndex) {
+                    const weight = 1 / (1 + Math.abs(sampleIndex - samplePosition));
+                    weightedPeak += samples[sampleIndex].peak * weight;
+                    weightTotal += weight;
+                }
+
+                const smoothedPeak = weightTotal > 0 ? weightedPeak / weightTotal : 0;
+                const x = width * i / (curvePointCount - 1);
+                // Plot each measured point relative to the recent average.
+                // This lets the audio samples choose where peaks and troughs
+                // land instead of forcing a repeating alternating pattern.
+                const deviation = Math.max(-1, Math.min(1,
+                    (smoothedPeak - rollingMean) / deviationScale));
+                const magnitude = root.mapAmplitude(smoothedPeak);
+                const endpointScale = i === 0 || i === curvePointCount - 1
+                    ? CenterConfig.waveformEndAmplitude
+                    : 1;
+                points.push({
+                    x: x,
+                    y: Math.max(minY, Math.min(maxY,
+                        centerLine - deviation * magnitude * endpointScale * amplitudeRange))
+                });
             }
-            PathCubic {
-                x: root.width / 3; y: root.height / 2
-                control1X: root.width * 0.21
-                control1Y: root.height / 2 - root.waveHeight(1) * 0.78
-                control2X: root.width * 0.26
-                control2Y: root.height / 2 + root.waveHeight(1)
+
+            context.beginPath();
+            context.moveTo(points[0].x, points[0].y);
+
+            // Catmull-Rom samples converted to cubic Béziers make one smooth,
+            // continuous path through the recent PipeWire amplitude envelope.
+            for (let i = 0; i < points.length - 1; ++i) {
+                const p0 = points[Math.max(0, i - 1)];
+                const p1 = points[i];
+                const p2 = points[i + 1];
+                const p3 = points[Math.min(points.length - 1, i + 2)];
+
+                const c1x = p1.x + (p2.x - p0.x) / 6;
+                const c1y = p1.y + (p2.y - p0.y) / 6;
+                const c2x = p2.x - (p3.x - p1.x) / 6;
+                const c2y = p2.y - (p3.y - p1.y) / 6;
+
+                context.bezierCurveTo(
+                    c1x, Math.max(minY, Math.min(maxY, c1y)),
+                    c2x, Math.max(minY, Math.min(maxY, c2y)),
+                    p2.x, p2.y
+                );
             }
-            PathCubic {
-                x: root.width / 2; y: root.height / 2
-                control1X: root.width * 0.38
-                control1Y: root.height / 2 - root.waveHeight(2)
-                control2X: root.width * 0.44
-                control2Y: root.height / 2 + root.waveHeight(2) * 0.66
-            }
-            PathCubic {
-                x: root.width * 2 / 3; y: root.height / 2
-                control1X: root.width * 0.55
-                control1Y: root.height / 2 - root.waveHeight(3) * 0.68
-                control2X: root.width * 0.61
-                control2Y: root.height / 2 + root.waveHeight(3)
-            }
-            PathCubic {
-                x: root.width * 5 / 6; y: root.height / 2
-                control1X: root.width * 0.72
-                control1Y: root.height / 2 - root.waveHeight(4)
-                control2X: root.width * 0.77
-                control2Y: root.height / 2 + root.waveHeight(4) * 0.72
-            }
-            PathCubic {
-                x: root.width; y: root.height / 2
-                control1X: root.width * 0.88
-                control1Y: root.height / 2 - root.waveHeight(5) * 0.74
-                control2X: root.width * 0.94
-                control2Y: root.height / 2 + root.waveHeight(5)
-            }
+
+            context.strokeStyle = Theme.text;
+            context.lineWidth = CenterConfig.waveformStrokeWidth;
+            context.lineCap = "round";
+            context.lineJoin = "round";
+            context.stroke();
         }
     }
 
-    function scaledPeak(rawPeak) {
+    function mapAmplitude(rawPeak) {
+        const floor = CenterConfig.waveformNoiseFloor;
         const normalized = Math.max(0, Math.min(1, Number(rawPeak) || 0));
-        // The sub-linear curve gives quiet material more visible movement.
-        return Math.pow(normalized, CenterConfig.waveformSensitivity);
-    }
+        if (normalized <= floor)
+            return 0;
 
-    function waveHeight(index) {
-        const shape = [0.82, 1.0, 0.70, 0.92, 0.64, 0.86][index];
-        const motion = 0.82 + 0.18 * Math.sin(root.phase + index * 1.3);
-        const amplitude = 2.0 + root.visualPeak * (root.height * 0.43);
-        return amplitude * shape * motion;
-    }
-
-    // This is a low-cost animated amplitude envelope, not an FFT visualization.
-    NumberAnimation on phase {
-        from: 0
-        to: Math.PI * 2
-        duration: CenterConfig.waveformPhaseMs
-        loops: Animation.Infinite
-        running: root.visible
+        const aboveFloor = (normalized - floor) / (1 - floor);
+        const mapped = CenterConfig.waveformRootWeight * Math.sqrt(aboveFloor)
+            + CenterConfig.waveformLinearWeight * aboveFloor;
+        // The square-root term reveals quieter audio while the linear term
+        // preserves separation between stronger peaks instead of flattening
+        // the whole waveform near full height.
+        return mapped * CenterConfig.waveformMaximumAmplitude;
     }
 
     HoverHandler { cursorShape: Qt.PointingHandCursor }

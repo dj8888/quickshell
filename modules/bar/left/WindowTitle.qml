@@ -24,8 +24,8 @@ Item {
 
         CurvedBoundary {
             Layout.alignment: Qt.AlignVCenter
-            Layout.leftMargin: BarConfig.windowBoundaryHorizontalMargin
-            Layout.rightMargin: BarConfig.windowBoundaryHorizontalMargin
+            Layout.leftMargin: BarConfig.windowBoundaryLeftMargin
+            Layout.rightMargin: BarConfig.windowBoundaryRightMargin
         }
 
         RowLayout {
