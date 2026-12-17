@@ -28,7 +28,7 @@ PanelWindow {
         anchors.verticalCenter: parent.verticalCenter
     }
 
-    Clock {
+    CenterGroup {
         anchors.centerIn: parent
     }
 }
