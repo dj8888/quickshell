@@ -9,6 +9,7 @@ Rectangle {
     property string fontFamily: Theme.fontFamily
     property int controlWidth: 0
     property int controlHeight: 0
+    property bool keyboardFocusable: true
     property color selectedBackground: Theme.overlaySelected
     property color hoverBackground: Theme.hoverBackground
     property color outlineColor: Theme.overlayBorder
@@ -17,10 +18,16 @@ Rectangle {
     implicitWidth: controlWidth > 0 ? controlWidth : labelText.implicitWidth + 22
     implicitHeight: controlHeight > 0 ? controlHeight : 34
     radius: 11
-    color: selected ? root.selectedBackground : (mouse.containsMouse ? root.hoverBackground : "transparent")
+    activeFocusOnTab: root.keyboardFocusable && root.enabled
+    color: selected ? root.selectedBackground
+        : (mouse.containsMouse || activeFocus ? root.hoverBackground : "transparent")
     opacity: enabled ? 1 : 0.45
-    border.width: selected ? 1 : 0
-    border.color: root.outlineColor
+    border.width: selected || activeFocus ? 1 : 0
+    border.color: activeFocus ? Theme.textSecondary : root.outlineColor
+
+    Keys.onReturnPressed: function(event) { root.clicked(); event.accepted = true; }
+    Keys.onEnterPressed: function(event) { root.clicked(); event.accepted = true; }
+    Keys.onSpacePressed: function(event) { root.clicked(); event.accepted = true; }
 
     Text {
         id: labelText

@@ -18,13 +18,13 @@ Item {
             Layout.fillWidth: true
             Text { text: "Applications"; color: Theme.textBright; font.family: Theme.fontFamily; font.pixelSize: Theme.overlayTitleSize; font.weight: Font.DemiBold }
             Item { Layout.fillWidth: true }
-            Text { text: "Type to search · ↑ ↓ · Enter"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.overlayMutedSize }
+            Text { text: "Type to search · Arrow keys · Enter"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.overlayMutedSize }
         }
         Rectangle {
             Layout.fillWidth: true
             height: 46
             radius: 13
-            color: Theme.overlayElevated
+            color: Theme.black
             border.width: search.activeFocus ? 1 : 0
             border.color: Theme.accent
             TextInput {
@@ -38,8 +38,12 @@ Item {
                 font.pixelSize: Theme.overlayTextSize + 1
                 onTextChanged: { root.query = text; root.selectedIndex = 0; }
                 onAccepted: root.launchSelected()
-                Keys.onDownPressed: { root.selectedIndex = Math.min(root.filtered.length - 1, root.selectedIndex + 1); event.accepted = true; }
-                Keys.onUpPressed: { root.selectedIndex = Math.max(0, root.selectedIndex - 1); event.accepted = true; }
+                Keys.onPressed: function(event) {
+                    if ([Qt.Key_Up, Qt.Key_Left, Qt.Key_Down, Qt.Key_Right].includes(event.key)) {
+                        root.moveSelection(event.key);
+                        event.accepted = true;
+                    }
+                }
             }
             Text { anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter; text: "Search applications…"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.overlayTextSize + 1; visible: search.text.length === 0; enabled: false }
         }
@@ -58,26 +62,48 @@ Item {
                 height: 56
                 radius: 12
                 color: index === root.selectedIndex ? Theme.overlaySelected : (appMouse.containsMouse ? Theme.hoverBackground : "transparent")
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    spacing: 12
-                    Image {
-                        Layout.preferredWidth: 30
-                        Layout.preferredHeight: 30
-                        source: modelData.icon ? Quickshell.iconPath(modelData.icon) : ""
-                        sourceSize.width: 48
-                        sourceSize.height: 48
-                        asynchronous: true
+                Image {
+                    x: 12
+                    width: 30
+                    height: 30
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: modelData.icon ? Quickshell.iconPath(modelData.icon) : ""
+                    sourceSize.width: 48
+                    sourceSize.height: 48
+                    asynchronous: true
+                }
+                Column {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 56
+                    anchors.right: parent.right
+                    anchors.rightMargin: 34
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    Text {
+                        width: parent.width
+                        text: modelData.name
+                        color: Theme.text
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.overlayTextSize
+                        elide: Text.ElideRight
                     }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Text { text: modelData.name; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: Theme.overlayTextSize; elide: Text.ElideRight }
-                        Text { text: modelData.genericName || modelData.comment || (modelData.categories || []).slice(0, 2).join(" · "); color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.overlayMutedSize; elide: Text.ElideRight }
+                    Text {
+                        width: parent.width
+                        text: modelData.genericName || modelData.comment || (modelData.categories || []).slice(0, 2).join(" · ")
+                        color: Theme.textSecondary
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.overlayMutedSize
+                        elide: Text.ElideRight
                     }
-                    Text { text: "↵"; color: Theme.textSecondary; font.pixelSize: 14; visible: index === root.selectedIndex }
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "↵"
+                    color: Theme.textSecondary
+                    font.pixelSize: 14
+                    visible: index === root.selectedIndex
                 }
                 MouseArea {
                     id: appMouse
@@ -99,6 +125,19 @@ Item {
     }
 
     Component.onCompleted: search.forceActiveFocus()
+    onSelectedIndexChanged: {
+        if (filtered.length > 0)
+            list.positionViewAtIndex(selectedIndex, ListView.Contain);
+    }
+
+    function moveSelection(key) {
+        if (filtered.length === 0)
+            return;
+        if (key === Qt.Key_Up || key === Qt.Key_Left)
+            selectedIndex = Math.max(0, selectedIndex - 1);
+        else
+            selectedIndex = Math.min(filtered.length - 1, selectedIndex + 1);
+    }
 
     function filterEntries(text) {
         const needle = String(text || "").toLowerCase().trim();

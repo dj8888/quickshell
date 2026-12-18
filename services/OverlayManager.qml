@@ -9,6 +9,11 @@ Singleton {
 
     property string mode: "closed"
     property bool closing: false
+    // Right-bar panels use their own anchored host. Opening one must not hide
+    // the independent center pill or activate the center overlay surface.
+    readonly property bool rightModuleMode: mode === "power"
+        || mode === "battery"
+        || mode === "powerProfile"
 
     function open(nextMode) {
         if (nextMode === "" || nextMode === "closed") {

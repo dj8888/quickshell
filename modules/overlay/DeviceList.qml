@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Networking
+import Quickshell.Bluetooth
 import qs.config
+import qs.components
 
 Item {
     id: root
@@ -9,9 +11,19 @@ Item {
     property int count: devices.length
     property string kind: "wifi"
     property var devices: []
+    property int selectedIndex: 0
+    property var passwordNetwork: null
+    property string passwordValue: ""
+    property var pendingItem: null
+    property string pendingLabel: ""
     property string emptyTitle: kind === "wifi" ? "No saved networks" : "No paired devices"
     property string emptySubtitle: kind === "wifi" ? "Nearby networks will appear here →" : "Nearby devices will appear here →"
     signal activated(var item)
+    signal passwordEdited(var network, string value)
+    signal passwordSubmitted(var network, string value)
+    signal passwordCancelled(var network)
+
+    onDevicesChanged: selectedIndex = Math.max(0, Math.min(selectedIndex, devices.length - 1))
 
     ColumnLayout {
         anchors.fill: parent
@@ -51,15 +63,47 @@ Item {
             clip: true
             spacing: 5
             model: root.devices
+            currentIndex: root.selectedIndex
+            activeFocusOnTab: root.devices.length > 0
+            Keys.onPressed: function(event) {
+                if (root.devices.length === 0)
+                    return;
+                let next = root.selectedIndex;
+                if (event.key === Qt.Key_Down) next += 1;
+                else if (event.key === Qt.Key_Up) next -= 1;
+                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                    root.activate(root.devices[root.selectedIndex]);
+                    event.accepted = true;
+                    return;
+                } else return;
+                root.selectedIndex = Math.max(0, Math.min(root.devices.length - 1, next));
+                positionViewAtIndex(root.selectedIndex, ListView.Contain);
+                event.accepted = true;
+            }
             delegate: Rectangle {
                 required property var modelData
+                required property int index
+                readonly property bool enteringPassword: root.kind === "wifi" && modelData === root.passwordNetwork
+                readonly property bool actionPending: root.isActionPending(modelData)
                 width: list.width
-                height: 64
+                height: enteringPassword ? 112 : 64
                 radius: 12
-                color: "transparent"
+                color: list.activeFocus && root.selectedIndex === index ? Theme.overlaySelected : "transparent"
+                border.width: list.activeFocus && root.selectedIndex === index ? 1 : 0
+                border.color: Theme.neutralBorder
+                onEnteringPasswordChanged: {
+                    if (enteringPassword) {
+                        inlinePassword.text = root.passwordValue;
+                        list.positionViewAtIndex(index, ListView.Contain);
+                        Qt.callLater(function() { inlinePassword.forceActiveFocus(); });
+                    }
+                }
 
                 RowLayout {
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 64
                     anchors.leftMargin: 11
                     anchors.rightMargin: 10
                     spacing: 10
@@ -86,10 +130,8 @@ Item {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: root.kind === "wifi"
-                                ? (modelData.connected ? "Connected" : modelData.known ? "Saved network" : "Available")
-                                : (modelData.connected ? "Connected" : modelData.paired || modelData.bonded ? "Paired" : modelData.pairing ? "Pairing…" : "Nearby")
-                            color: modelData.connected ? Theme.green : Theme.neutralTextSecondary
+                    text: root.pendingItem === modelData ? root.pendingLabel : root.statusText(modelData)
+                    color: modelData.connected ? Theme.green : actionPending ? Theme.textBright : Theme.neutralTextSecondary
                             font.family: Theme.uiFontFamily
                             font.pixelSize: Theme.overlayMutedSize
                             elide: Text.ElideRight
@@ -142,8 +184,8 @@ Item {
                             }
                         }
                         Text {
-                            text: "›"
-                            color: rowMouse.containsMouse ? Theme.textBright : Theme.neutralTextSecondary
+                        text: actionPending ? "…" : "›"
+                        color: actionPending ? Theme.textBright : rowMouse.containsMouse ? Theme.textBright : Theme.neutralTextSecondary
                             font.family: Theme.uiFontFamily
                             font.pixelSize: 18
                         }
@@ -151,9 +193,82 @@ Item {
                 }
                 MouseArea {
                     id: rowMouse
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 64
                     hoverEnabled: true
-                    onClicked: root.activated(modelData)
+                    enabled: !actionPending
+                    onEntered: root.selectedIndex = index
+                    onClicked: { root.selectedIndex = index; root.activate(modelData); }
+                }
+                RowLayout {
+                    visible: enteringPassword
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 10
+                    anchors.bottomMargin: 8
+                    height: 32
+                    spacing: 5
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: 8
+                        color: Theme.black
+                        border.width: inlinePassword.activeFocus ? 1 : 0
+                        border.color: Theme.neutralTextSecondary
+                        TextInput {
+                            id: inlinePassword
+                            anchors.fill: parent
+                            anchors.leftMargin: 9
+                            anchors.rightMargin: 9
+                            verticalAlignment: TextInput.AlignVCenter
+                            echoMode: TextInput.Password
+                            color: Theme.textBright
+                            font.family: Theme.uiFontFamily
+                            font.pixelSize: 13
+                            selectByMouse: true
+                            onTextChanged: root.passwordEdited(modelData, text)
+                            Keys.onReturnPressed: function(event) {
+                                root.passwordSubmitted(modelData, text);
+                                event.accepted = true;
+                            }
+                            Keys.onEscapePressed: function(event) {
+                                root.passwordCancelled(modelData);
+                                event.accepted = true;
+                            }
+                        }
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Password"
+                            color: Theme.neutralTextSecondary
+                            font.family: Theme.uiFontFamily
+                            font.pixelSize: 13
+                            visible: inlinePassword.text.length === 0
+                            enabled: false
+                        }
+                    }
+                    OverlayButton {
+                        label: "↵"
+                        controlWidth: 34
+                        controlHeight: 32
+                        labelSize: 15
+                        fontFamily: Theme.uiFontFamily
+                        enabled: inlinePassword.text.length > 0
+                        onClicked: root.passwordSubmitted(modelData, inlinePassword.text)
+                    }
+                    OverlayButton {
+                        label: "×"
+                        controlWidth: 34
+                        controlHeight: 32
+                        labelSize: 15
+                        fontFamily: Theme.uiFontFamily
+                        onClicked: root.passwordCancelled(modelData)
+                    }
                 }
                 Rectangle {
                     enabled: false
@@ -194,6 +309,36 @@ Item {
         }
     }
 
+    Timer {
+        id: actionTimeout
+        interval: 20000
+        onTriggered: {
+            root.pendingItem = null;
+            root.pendingLabel = "";
+        }
+    }
+    Timer {
+        id: actionSettle
+        interval: 240
+        onTriggered: {
+            if (root.pendingItem && !root.nativeActionPending(root.pendingItem)) {
+                root.pendingItem = null;
+                root.pendingLabel = "";
+                actionTimeout.stop();
+            }
+        }
+    }
+    Connections {
+        target: root.pendingItem
+        ignoreUnknownSignals: true
+        function onStateChanged() { actionSettle.restart(); }
+        function onStateChangingChanged() { actionSettle.restart(); }
+        function onConnectedChanged() { actionSettle.restart(); }
+        function onPairingChanged() { actionSettle.restart(); }
+        function onPairedChanged() { actionSettle.restart(); }
+        function onBondedChanged() { actionSettle.restart(); }
+    }
+
     function signalGlyph(strength) {
         const percent = Number(strength || 0) * 100;
         if (percent >= 80) return "󰤨";
@@ -210,5 +355,54 @@ Item {
         if (value.indexOf("wpa2") >= 0) return "WPA2";
         if (value.indexOf("wpa") >= 0) return "WPA";
         return "Secure";
+    }
+    function nativeActionPending(item) {
+        if (!item)
+            return false;
+        if (kind === "wifi")
+            return !!item.stateChanging;
+        const state = BluetoothDeviceState.toString(item.state).toLowerCase();
+        return !!item.pairing || state === "connecting" || state === "disconnecting";
+    }
+    function isActionPending(item) {
+        return (pendingItem === item && actionTimeout.running) || nativeActionPending(item);
+    }
+    function statusText(item) {
+        if (kind === "wifi")
+            return item.stateChanging ? "Connecting…" : item.connected ? "Connected" : item.known ? "Saved network" : "Available";
+        if (item.pairing)
+            return "Pairing…";
+        const state = BluetoothDeviceState.toString(item.state).toLowerCase();
+        if (state === "connecting") return "Connecting…";
+        if (state === "disconnecting") return "Disconnecting…";
+        return item.connected ? "Connected" : item.paired || item.bonded ? "Paired" : "Nearby";
+    }
+    function activate(item) {
+        if (!item || isActionPending(item))
+            return;
+        if (kind === "wifi" && (item.connected || item === passwordNetwork)) {
+            activated(item);
+            return;
+        }
+        if (kind === "wifi")
+            pendingLabel = "Connecting…";
+        else if (item.pairing)
+            pendingLabel = "Pairing…";
+        else if (item.connected)
+            pendingLabel = "Disconnecting…";
+        else if (item.paired || item.bonded)
+            pendingLabel = "Connecting…";
+        else
+            pendingLabel = "Pairing…";
+        pendingItem = item;
+        actionTimeout.restart();
+        activated(item);
+        if (kind === "wifi" && item === passwordNetwork) {
+            pendingItem = null;
+            pendingLabel = "";
+            actionTimeout.stop();
+        } else if (kind === "wifi" && !item.stateChanging) {
+            Qt.callLater(function() { actionSettle.restart(); });
+        }
     }
 }

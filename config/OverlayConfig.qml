@@ -12,9 +12,18 @@ Singleton {
     readonly property int osdBarWidth: 150
     readonly property int osdIconSize: 32
     readonly property int osdPercentSize: 14
+    // Fixed right-panel targets keep geometry stable while Loader content is created.
+    readonly property int powerWidth: 536
+    readonly property int powerHeight: 156
+    readonly property int powerConfirmHeight: 220
+    readonly property int batteryWidth: 420
+    readonly property int batteryHeight: 292
+    readonly property int profileWidth: 288
+    readonly property int profileHeight: 260
+    readonly property int rightPanelGap: 6
     readonly property int mediaWidth: 480
     readonly property int mediaHeight: 286
-    readonly property int connectivityWidth: 680
+    readonly property int connectivityWidth: 600
     readonly property int connectivityHeight: 460
     readonly property int calendarWidth: 420
     readonly property int calendarHeight: 420
@@ -27,6 +36,7 @@ Singleton {
     readonly property int expandDuration: 180
     readonly property int collapseDuration: 145
     readonly property int contentFadeDuration: 120
+    // Match SwayOSD's 1000 ms lifetime during the transition period.
     readonly property int osdDismissDuration: 1000
     readonly property int osdCollapseDuration: 130
     // The center pill is top-aligned inside Bar's panel content. Reuse its

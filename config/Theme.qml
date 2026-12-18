@@ -30,7 +30,8 @@ Singleton {
     readonly property color pillBackground: "#CC000000" // rgba(0, 0, 0, 0.8)
     readonly property color cardBackground: "#EB000000" // rgba(0, 0, 0, 0.92)
     readonly property color cardBorder: "#14D8DEE9" // rgba(216, 222, 233, 0.08)
-    readonly property color overlaySurface: "#F20B0D11"
+    // Expanded panels share the same glass surface as compact pills.
+    readonly property color overlaySurface: pillBackground
     readonly property color overlayElevated: "#E61B1E26"
     readonly property color overlaySelected: "#334C566A"
     readonly property color overlayBorder: "#334C566A"

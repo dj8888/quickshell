@@ -15,7 +15,24 @@ Item {
     onShownYearChanged: refreshCalendarCells()
     onShownMonthChanged: refreshCalendarCells()
 
-    Component.onCompleted: refreshCalendarCells()
+    focus: true
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_PageUp || event.key === Qt.Key_Left) {
+            moveMonth(-1);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_PageDown || event.key === Qt.Key_Right) {
+            moveMonth(1);
+            event.accepted = true;
+        } else if (String(event.text || "").toLowerCase() === "t") {
+            goToday();
+            event.accepted = true;
+        }
+    }
+
+    Component.onCompleted: {
+        refreshCalendarCells();
+        todayButton.forceActiveFocus();
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -38,7 +55,7 @@ Item {
                 font.weight: Font.Medium
             }
             Item { Layout.fillWidth: true }
-            OverlayButton { label: "Today"; fontFamily: Theme.uiFontFamily; hoverBackground: Theme.neutralHover; outlineColor: Theme.neutralBorder; onClicked: root.goToday() }
+            OverlayButton { id: todayButton; label: "Today"; fontFamily: Theme.uiFontFamily; hoverBackground: Theme.neutralHover; outlineColor: Theme.neutralBorder; onClicked: root.goToday() }
         }
 
         RowLayout {

@@ -12,7 +12,8 @@ Pill {
     paddingLeft: CenterConfig.horizontalPadding
     paddingRight: CenterConfig.horizontalPadding
     spacing: CenterConfig.sectionSpacing
-    opacity: OverlayManager.mode === "closed" && !AudioService.osdVisible ? 1 : 0
+    opacity: (OverlayManager.mode === "closed" || OverlayManager.rightModuleMode)
+        && !AudioService.osdVisible ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
     MediaSection { id: mediaSection; Layout.alignment: Qt.AlignVCenter }

@@ -7,6 +7,7 @@ import qs.services
 
 Item {
     id: root
+    property bool embedded: false
     property string detail: "wifi"
     property var wifiDevice: NetworkService.wifiDevice
     property var selectedNetwork: null
@@ -16,13 +17,15 @@ Item {
     readonly property var wifiConnection: wifiNetworks.filter(network => network.connected)[0] || null
     readonly property var knownWifi: wifiNetworks.filter(network => network.known || network.connected).sort((a, b) => Number(b.connected) - Number(a.connected))
     readonly property var newWifi: wifiNetworks.filter(network => !network.known && !network.connected).sort((a, b) => b.signalStrength - a.signalStrength)
-    readonly property bool stackWifiLists: knownWifi.length > 0 && knownWifi.length <= 2 && newWifi.length > 0
-    readonly property bool splitWifiLists: knownWifi.length > 2 && newWifi.length > 0
+    readonly property bool stackWifiLists: knownWifi.length > 0 && newWifi.length > 0
+        && (embedded || knownWifi.length <= 2)
+    readonly property bool splitWifiLists: !embedded && knownWifi.length > 2 && newWifi.length > 0
     readonly property var singleWifiList: newWifi.length > 0 ? newWifi : knownWifi
     readonly property var knownBluetooth: BluetoothService.knownDevices()
     readonly property var discoveredBluetooth: BluetoothService.discoveredDevices()
-    readonly property bool stackBluetoothLists: knownBluetooth.length > 0 && knownBluetooth.length <= 2 && discoveredBluetooth.length > 0
-    readonly property bool splitBluetoothLists: knownBluetooth.length > 2 && discoveredBluetooth.length > 0
+    readonly property bool stackBluetoothLists: knownBluetooth.length > 0 && discoveredBluetooth.length > 0
+        && (embedded || knownBluetooth.length <= 2)
+    readonly property bool splitBluetoothLists: !embedded && knownBluetooth.length > 2 && discoveredBluetooth.length > 0
     readonly property var singleBluetoothList: discoveredBluetooth.length > 0 ? discoveredBluetooth : knownBluetooth
     readonly property bool internetConnected: NetworkService.activeDevice !== null
     readonly property bool internetViaWifi: internetConnected && NetworkService.kind === "wifi" && wifiConnection !== null
@@ -87,6 +90,12 @@ Item {
                         width: (segmentRow.width - segmentRow.spacing) / 2
                         height: segmentRow.height
                         radius: 11
+                        activeFocusOnTab: true
+                        border.width: 0
+                        Keys.onReturnPressed: function(event) { root.detail = modelData.value; event.accepted = true; }
+                        Keys.onEnterPressed: function(event) { root.detail = modelData.value; event.accepted = true; }
+                        Keys.onSpacePressed: function(event) { root.detail = modelData.value; event.accepted = true; }
+                        onActiveChanged: if (active) forceActiveFocus()
                         color: "transparent"
                         RowLayout {
                             anchors.centerIn: parent
@@ -134,7 +143,7 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 68
             radius: 15
-            color: Theme.connectivitySurface
+            color: Theme.black
             border.width: 1
             border.color: Theme.connectivityBorder
             RowLayout {
@@ -150,6 +159,7 @@ Item {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 90
                     spacing: 3
                     Text {
                         text: root.internetTitle
@@ -169,48 +179,45 @@ Item {
                         Layout.fillWidth: true
                     }
                 }
-                OverlayButton {
-                    label: Networking.wifiEnabled ? "On" : "Off"
-                    selected: NetworkService.wifiEnabled
-                    fontFamily: Theme.uiFontFamily
-                    selectedBackground: Theme.connectivitySelected
-                    hoverBackground: Theme.connectivityHover
-                    outlineColor: Theme.connectivityBorder
-                    controlWidth: 58
-                    onClicked: Networking.wifiEnabled = !Networking.wifiEnabled
-                }
-                OverlayButton {
-                    label: "↻"
-                    enabled: NetworkService.wifiEnabled
-                    fontFamily: Theme.uiFontFamily
-                    controlWidth: 40
-                    labelSize: 17
-                    onClicked: {
-                        root.refreshWifiScan();
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                    spacing: 8
+                    Rectangle {
+                        visible: !!root.wifiConnection
+                        implicitWidth: disconnectLabel.implicitWidth + 28
+                        implicitHeight: 38
+                        radius: 11
+                        color: disconnectMouse.containsMouse ? Theme.connectivitySelected : "transparent"
+                        border.width: 1
+                        border.color: Theme.connectivityBorder
+                        Text {
+                            id: disconnectLabel
+                            anchors.centerIn: parent
+                            text: "Disconnect"
+                            color: Theme.red
+                            font.family: Theme.uiFontFamily
+                            font.pixelSize: Theme.overlayTextSize
+                            font.weight: Font.DemiBold
+                        }
+                        MouseArea {
+                            id: disconnectMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: if (root.wifiConnection) root.wifiConnection.disconnect()
+                        }
                     }
-                }
-                Rectangle {
-                    visible: !!root.wifiConnection
-                    implicitWidth: disconnectLabel.implicitWidth + 28
-                    implicitHeight: 38
-                    radius: 11
-                    color: disconnectMouse.containsMouse ? Theme.connectivitySelected : "transparent"
-                    border.width: 1
-                    border.color: Theme.connectivityBorder
-                    Text {
-                        id: disconnectLabel
-                        anchors.centerIn: parent
-                        text: "Disconnect"
-                        color: Theme.red
-                        font.family: Theme.uiFontFamily
-                        font.pixelSize: Theme.overlayTextSize
-                        font.weight: Font.DemiBold
+                    OverlayButton {
+                        label: "↻"
+                        enabled: NetworkService.wifiEnabled
+                        fontFamily: Theme.uiFontFamily
+                        controlWidth: 40
+                        labelSize: 17
+                        onClicked: root.refreshWifiScan()
                     }
-                    MouseArea {
-                        id: disconnectMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: if (root.wifiConnection) root.wifiConnection.disconnect()
+                    ToggleSwitch {
+                        checked: NetworkService.wifiEnabled
+                        Layout.alignment: Qt.AlignVCenter
+                        onToggled: enabled => Networking.wifiEnabled = enabled
                     }
                 }
             }
@@ -223,7 +230,7 @@ Item {
             Layout.minimumHeight: 68
             Layout.maximumHeight: 68
             radius: 15
-            color: Theme.connectivitySurface
+            color: Theme.black
             border.width: 1
             border.color: Theme.connectivityBorder
             RowLayout {
@@ -239,6 +246,7 @@ Item {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 90
                     spacing: 3
                     Text {
                         text: BluetoothService.enabled ? "Bluetooth on" : "Bluetooth off"
@@ -254,26 +262,25 @@ Item {
                         font.pixelSize: Theme.overlayMutedSize + 1
                     }
                 }
-                OverlayButton {
-                    label: BluetoothService.enabled ? "On" : "Off"
-                    selected: BluetoothService.enabled
-                    fontFamily: Theme.uiFontFamily
-                    selectedBackground: Theme.connectivitySelected
-                    hoverBackground: Theme.connectivityHover
-                    outlineColor: Theme.connectivityBorder
-                    controlWidth: 58
-                    onClicked: BluetoothService.toggleEnabled()
-                }
-                OverlayButton {
-                    label: "↻"
-                    enabled: BluetoothService.enabled
-                    fontFamily: Theme.uiFontFamily
-                    labelSize: 17
-                    selectedBackground: Theme.connectivitySelected
-                    hoverBackground: Theme.connectivityHover
-                    outlineColor: Theme.connectivityBorder
-                    controlWidth: 40
-                    onClicked: BluetoothService.startDiscovery()
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                    spacing: 8
+                    OverlayButton {
+                        label: "↻"
+                        enabled: BluetoothService.enabled
+                        fontFamily: Theme.uiFontFamily
+                        labelSize: 17
+                        selectedBackground: Theme.connectivitySelected
+                        hoverBackground: Theme.connectivityHover
+                        outlineColor: Theme.connectivityBorder
+                        controlWidth: 40
+                        onClicked: BluetoothService.startDiscovery()
+                    }
+                    ToggleSwitch {
+                        checked: BluetoothService.enabled
+                        Layout.alignment: Qt.AlignVCenter
+                        onToggled: BluetoothService.toggleEnabled()
+                    }
                 }
             }
         }
@@ -290,7 +297,12 @@ Item {
                 count: root.knownWifi.length
                 kind: "wifi"
                 devices: root.knownWifi
+                passwordNetwork: root.selectedNetwork
+                passwordValue: root.password
                 onActivated: item => root.connectWifi(item)
+                onPasswordEdited: (network, value) => { if (network === root.selectedNetwork) root.password = value; }
+                onPasswordSubmitted: (network, value) => root.submitPassword(network, value)
+                onPasswordCancelled: network => { if (network === root.selectedNetwork) root.cancelPassword(); }
             }
             DeviceList {
                 Layout.fillWidth: true
@@ -299,7 +311,12 @@ Item {
                 count: root.newWifi.length
                 kind: "wifi"
                 devices: root.newWifi
+                passwordNetwork: root.selectedNetwork
+                passwordValue: root.password
                 onActivated: item => root.connectWifi(item)
+                onPasswordEdited: (network, value) => { if (network === root.selectedNetwork) root.password = value; }
+                onPasswordSubmitted: (network, value) => root.submitPassword(network, value)
+                onPasswordCancelled: network => { if (network === root.selectedNetwork) root.cancelPassword(); }
             }
         }
 
@@ -310,12 +327,17 @@ Item {
             spacing: 10
             DeviceList {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 40 + root.knownWifi.length * 64
+                Layout.preferredHeight: 40 + Math.min(root.knownWifi.length * 64, 120)
                 heading: "SAVED NETWORKS"
                 count: root.knownWifi.length
                 kind: "wifi"
                 devices: root.knownWifi
+                passwordNetwork: root.selectedNetwork
+                passwordValue: root.password
                 onActivated: item => root.connectWifi(item)
+                onPasswordEdited: (network, value) => { if (network === root.selectedNetwork) root.password = value; }
+                onPasswordSubmitted: (network, value) => root.submitPassword(network, value)
+                onPasswordCancelled: network => { if (network === root.selectedNetwork) root.cancelPassword(); }
             }
             DeviceList {
                 Layout.fillWidth: true
@@ -324,7 +346,12 @@ Item {
                 count: root.newWifi.length
                 kind: "wifi"
                 devices: root.newWifi
+                passwordNetwork: root.selectedNetwork
+                passwordValue: root.password
                 onActivated: item => root.connectWifi(item)
+                onPasswordEdited: (network, value) => { if (network === root.selectedNetwork) root.password = value; }
+                onPasswordSubmitted: (network, value) => root.submitPassword(network, value)
+                onPasswordCancelled: network => { if (network === root.selectedNetwork) root.cancelPassword(); }
             }
         }
 
@@ -360,7 +387,7 @@ Item {
             spacing: 10
             DeviceList {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 40 + root.knownBluetooth.length * 64
+                Layout.preferredHeight: 40 + Math.min(root.knownBluetooth.length * 64, 120)
                 heading: "PAIRED DEVICES"
                 count: root.knownBluetooth.length
                 kind: "bluetooth"
@@ -386,9 +413,14 @@ Item {
             count: root.singleWifiList.length
             kind: "wifi"
             devices: root.singleWifiList
+            passwordNetwork: root.selectedNetwork
+            passwordValue: root.password
             emptyTitle: "No networks found"
             emptySubtitle: NetworkService.wifiEnabled ? "Searching for nearby networks…" : "Turn Wi-Fi on to find networks"
             onActivated: item => root.connectWifi(item)
+            onPasswordEdited: (network, value) => { if (network === root.selectedNetwork) root.password = value; }
+            onPasswordSubmitted: (network, value) => root.submitPassword(network, value)
+            onPasswordCancelled: network => { if (network === root.selectedNetwork) root.cancelPassword(); }
         }
 
         DeviceList {
@@ -402,88 +434,6 @@ Item {
             emptyTitle: "No devices found"
             emptySubtitle: BluetoothService.enabled ? "Searching for nearby devices…" : "Turn Bluetooth on to find devices"
             onActivated: item => root.activateBluetooth(item)
-        }
-
-        Rectangle {
-            visible: root.detail === "wifi" && root.selectedNetwork !== null
-            Layout.fillWidth: true
-            Layout.preferredHeight: 92
-            radius: 14
-            color: Theme.connectivitySurface
-            border.width: 1
-            border.color: Theme.connectivityBorder
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 12
-                ColumnLayout {
-                    Layout.preferredWidth: 155
-                    spacing: 4
-                    Text {
-                        text: "Join network"
-                        color: Theme.textBright
-                        font.family: Theme.uiFontFamily
-                        font.pixelSize: 14
-                        font.weight: Font.DemiBold
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        text: root.selectedNetwork ? root.selectedNetwork.name : ""
-                        color: Theme.neutralTextSecondary
-                        font.family: Theme.uiFontFamily
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
-                    }
-                }
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 42
-                    radius: 10
-                    color: Theme.black
-                    border.width: psk.activeFocus ? 1 : 0
-                    border.color: Theme.neutralTextSecondary
-                    TextInput {
-                        id: psk
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        verticalAlignment: TextInput.AlignVCenter
-                        echoMode: TextInput.Password
-                        color: Theme.textBright
-                        font.family: Theme.uiFontFamily
-                        font.pixelSize: 14
-                        selectByMouse: true
-                        onTextChanged: root.password = text
-                        Keys.onReturnPressed: root.submitPassword()
-                    }
-                    Text {
-                        anchors.fill: psk
-                        verticalAlignment: Text.AlignVCenter
-                        text: "Password"
-                        color: Theme.neutralTextSecondary
-                        font.family: Theme.uiFontFamily
-                        font.pixelSize: 14
-                        visible: psk.text.length === 0
-                        enabled: false
-                    }
-                }
-                OverlayButton {
-                    label: root.selectedNetwork && root.selectedNetwork.stateChanging ? "Connecting…" : "Connect"
-                    selected: true
-                    fontFamily: Theme.uiFontFamily
-                    controlWidth: 92
-                    controlHeight: 42
-                    enabled: root.password.length > 0
-                    onClicked: root.submitPassword()
-                }
-                OverlayButton {
-                    label: "Cancel"
-                    fontFamily: Theme.uiFontFamily
-                    controlWidth: 72
-                    controlHeight: 42
-                    onClicked: root.cancelPassword()
-                }
-            }
         }
 
         Text {
@@ -509,8 +459,6 @@ Item {
             root.selectedNetwork = network;
             root.password = "";
             root.errorText = "";
-            psk.text = "";
-            psk.forceActiveFocus();
         } else {
             root.errorText = "This network uses enterprise or legacy security and needs a saved profile.";
         }
@@ -520,15 +468,14 @@ Item {
         root.wifiDevice.scannerEnabled = false;
         scanRestart.restart();
     }
-    function submitPassword() {
-        if (!root.selectedNetwork || root.password.length === 0) return;
+    function submitPassword(network, value) {
+        if (!network || network !== root.selectedNetwork || value.length === 0) return;
         root.errorText = "";
-        root.selectedNetwork.connectWithPsk(root.password);
+        network.connectWithPsk(value);
     }
     function cancelPassword() {
         root.selectedNetwork = null;
         root.password = "";
-        psk.text = "";
     }
     function activateBluetooth(device) {
         if (device.connected) device.disconnect();

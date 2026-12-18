@@ -11,14 +11,19 @@ PanelWindow {
     anchors { top: true; left: true; right: true; bottom: true }
     margins { top: 0; left: 0; right: 0; bottom: 0 }
     color: "transparent"
-    visible: OverlayManager.mode !== "closed" || AudioService.osdVisible || osdCollapsing
+    // The right-anchored power overlay has its own host window and must not
+    // activate this fullscreen center overlay.
+    readonly property bool rightMode: OverlayManager.rightModuleMode
+    readonly property bool centerOverlayActive: OverlayManager.mode !== "closed" && !rightMode
+    visible: centerOverlayActive || AudioService.osdVisible || osdCollapsing
     exclusionMode: ExclusionMode.Ignore
     aboveWindows: true
-    focusable: OverlayManager.mode !== "closed"
+    focusable: centerOverlayActive
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: OverlayManager.mode !== "closed" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: centerOverlayActive ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     property bool osdCollapsing: false
+    property bool osdContentReady: false
     readonly property bool osdSurface: OverlayManager.mode === "closed" && (AudioService.osdVisible || osdCollapsing)
     property int targetWidth: osdSurface ? OverlayConfig.osdWidth : widthForMode(OverlayManager.mode)
     property int targetHeight: osdSurface ? OverlayConfig.osdHeight : heightForMode(OverlayManager.mode)
@@ -32,9 +37,13 @@ PanelWindow {
             if (OverlayManager.mode !== "closed") return;
             if (AudioService.osdVisible) {
                 host.osdCollapsing = false;
+                host.osdContentReady = false;
                 osdCloseAnimation.stop();
+                osdContentDelay.restart();
             } else {
+                host.osdContentReady = false;
                 host.osdCollapsing = true;
+                osdContentDelay.stop();
                 osdCloseAnimation.restart();
             }
         }
@@ -45,6 +54,8 @@ PanelWindow {
             if (OverlayManager.mode !== "closed") {
                 AudioService.dismiss();
                 host.osdCollapsing = false;
+                host.osdContentReady = false;
+                osdContentDelay.stop();
                 osdCloseAnimation.stop();
             }
         }
@@ -56,7 +67,7 @@ PanelWindow {
         opacity: 0.0
         MouseArea {
             anchors.fill: parent
-            enabled: OverlayManager.mode !== "closed"
+            enabled: host.centerOverlayActive
             onClicked: function(mouse) {
                 const p = mapToItem(surface, mouse.x, mouse.y);
                 if (p.x < 0 || p.x > surface.width || p.y < 0 || p.y > surface.height)
@@ -71,7 +82,7 @@ PanelWindow {
         compactHeight: OverlayConfig.compactHeight
         targetWidth: host.targetWidth
         targetHeight: host.targetHeight
-        collapsing: OverlayManager.closing || host.osdCollapsing
+        collapsing: (OverlayManager.closing && !host.rightMode) || host.osdCollapsing
         x: (host.width - width) / 2
         y: osdSurface ? BarConfig.topMargin : OverlayConfig.anchorTop
 
@@ -79,9 +90,11 @@ PanelWindow {
             id: content
             anchors.fill: parent
             anchors.margins: host.contentPadding
-            opacity: OverlayManager.closing || host.osdCollapsing ? 0 : 1
+            opacity: host.osdSurface
+                ? (host.osdContentReady && !host.osdCollapsing ? 1 : 0)
+                : ((OverlayManager.closing && !host.rightMode) ? 0 : 1)
             visible: host.osdSurface || surface.height > 90
-            active: OverlayManager.mode !== "closed" || host.osdSurface
+            active: host.centerOverlayActive || host.osdSurface
             sourceComponent: componentForMode(host.osdSurface ? "osd" : OverlayManager.mode)
             Behavior on opacity {
                 NumberAnimation { duration: OverlayConfig.contentFadeDuration; easing.type: Easing.OutCubic }
@@ -92,7 +105,7 @@ PanelWindow {
     Timer {
         id: closeAnimation
         interval: host.collapseDelay
-        running: OverlayManager.closing
+        running: OverlayManager.closing && !host.rightMode
         onTriggered: OverlayManager.finishClose()
     }
     Timer {
@@ -100,8 +113,18 @@ PanelWindow {
         interval: OverlayConfig.osdCollapseDuration
         onTriggered: host.osdCollapsing = false
     }
+    Timer {
+        id: osdContentDelay
+        interval: 45
+        onTriggered: host.osdContentReady = true
+    }
 
-    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: OverlayManager.close() }
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.ApplicationShortcut
+        enabled: host.centerOverlayActive
+        onActivated: OverlayManager.close()
+    }
 
     IpcHandler {
         target: "center"
@@ -110,6 +133,10 @@ PanelWindow {
         function notifyVolume(): void { AudioService.showCurrentVolume(); }
         function notifyBrightness(level: real): void { AudioService.notifyBrightness(level); }
         function notifyKeyboardBrightness(level: real): void { AudioService.notifyKeyboardBrightness(level); }
+        function adjustVolume(delta: real): void { AudioService.adjustOutputAndPresent(delta); }
+        function toggleVolumeMute(): void { AudioService.toggleOutputMuteAndPresent(); }
+        function adjustBrightness(delta: real): void { AudioService.adjustDisplayBrightness(delta); }
+        function adjustKeyboardBrightness(delta: real): void { AudioService.adjustKeyboardBrightness(delta); }
         function toggle(mode: string): void {
             if (OverlayManager.mode === mode) OverlayManager.close();
             else OverlayManager.open(mode);

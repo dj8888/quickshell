@@ -32,7 +32,7 @@ Item {
             Layout.fillWidth: true
             height: 42
             radius: 12
-            color: Theme.overlayElevated
+            color: Theme.black
             TextInput {
                 id: queryInput
                 anchors.fill: parent
@@ -43,8 +43,12 @@ Item {
                 font.pixelSize: Theme.overlayTextSize
                 onTextChanged: { root.query = text; root.selectedIndex = 0; }
                 onAccepted: root.copySelected()
-                Keys.onDownPressed: { root.selectedIndex = Math.min(root.filtered.length - 1, root.selectedIndex + 1); event.accepted = true; }
-                Keys.onUpPressed: { root.selectedIndex = Math.max(0, root.selectedIndex - 1); event.accepted = true; }
+                Keys.onPressed: function(event) {
+                    if ([Qt.Key_Up, Qt.Key_Left, Qt.Key_Down, Qt.Key_Right].includes(event.key)) {
+                        root.moveSelection(event.key);
+                        event.accepted = true;
+                    }
+                }
                 Component.onCompleted: forceActiveFocus()
             }
             Text { anchors.left: parent.left; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter; text: "Filter recent clipboard history…"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.overlayTextSize; visible: queryInput.text.length === 0; enabled: false }
@@ -56,6 +60,17 @@ Item {
             clip: true
             spacing: 4
             model: root.filtered
+            currentIndex: root.selectedIndex
+            activeFocusOnTab: root.filtered.length > 0
+            Keys.onPressed: function(event) {
+                if ([Qt.Key_Up, Qt.Key_Left, Qt.Key_Down, Qt.Key_Right].includes(event.key)) {
+                    root.moveSelection(event.key);
+                    event.accepted = true;
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                    root.copySelected();
+                    event.accepted = true;
+                }
+            }
             delegate: Rectangle {
                 required property var modelData
                 required property int index
@@ -99,6 +114,15 @@ Item {
             rows.push({ id: id, preview: preview || "(empty)", isImage: /image|binary data/i.test(preview) });
         }
         return rows;
+    }
+    function moveSelection(key) {
+        if (filtered.length === 0)
+            return;
+        if (key === Qt.Key_Up || key === Qt.Key_Left)
+            selectedIndex = Math.max(0, selectedIndex - 1);
+        else
+            selectedIndex = Math.min(filtered.length - 1, selectedIndex + 1);
+        list.positionViewAtIndex(selectedIndex, ListView.Contain);
     }
     function copyEntry(entry) {
         decodeProcess.command = ["sh", "-c", "cliphist decode \"$1\" | wl-copy", "qs-clipboard", entry.id];

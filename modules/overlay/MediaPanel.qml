@@ -83,8 +83,18 @@ Item {
             Layout.fillWidth: true
             spacing: 6
             Item {
+                id: progressTrack
                 Layout.fillWidth: true
                 height: 22
+                activeFocusOnTab: root.player && root.player.canSeek && root.player.lengthSupported
+                Keys.onPressed: function(event) {
+                    if (event.key === Qt.Key_Left) root.seekBy(-10);
+                    else if (event.key === Qt.Key_Right) root.seekBy(10);
+                    else if (event.key === Qt.Key_Home) root.seekTo(0);
+                    else if (event.key === Qt.Key_End) root.seekTo(1);
+                    else return;
+                    event.accepted = true;
+                }
                 Canvas {
                     id: progressWave
                     anchors.fill: parent
@@ -212,6 +222,7 @@ Item {
                 onClicked: if (root.player && root.player.canGoPrevious) root.player.previous()
             }
             OverlayButton {
+                id: playPauseButton
                 label: root.player && root.player.isPlaying ? "󰏤" : "󰐊"
                 selected: true
                 labelSize: 27
@@ -243,6 +254,13 @@ Item {
         running: root.player && root.player.isPlaying
         onTriggered: if (root.player) root.position = root.player.position
     }
+
+    Component.onCompleted: Qt.callLater(function() {
+        if (root.player && root.player.canTogglePlaying)
+            playPauseButton.forceActiveFocus();
+        else if (root.player && root.player.canSeek && root.player.lengthSupported)
+            progressTrack.forceActiveFocus();
+    })
 
     function progressRatio() {
         if (!root.player || !root.player.lengthSupported || root.player.length <= 0) return 0;

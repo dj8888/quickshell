@@ -8,16 +8,23 @@ Item {
     property string amount: "10s"
     property int iconSize: 25
     property bool enabled: true
+    property bool keyboardFocusable: true
     signal clicked()
 
     implicitWidth: 48
     implicitHeight: 46
     opacity: enabled ? 1 : 0.42
+    activeFocusOnTab: root.keyboardFocusable && root.enabled
+    Keys.onReturnPressed: function(event) { root.clicked(); event.accepted = true; }
+    Keys.onEnterPressed: function(event) { root.clicked(); event.accepted = true; }
+    Keys.onSpacePressed: function(event) { root.clicked(); event.accepted = true; }
 
     Rectangle {
         anchors.fill: parent
         radius: 12
-        color: hitArea.containsMouse ? Theme.neutralHover : "transparent"
+        color: hitArea.containsMouse || root.activeFocus ? Theme.neutralHover : "transparent"
+        border.width: root.activeFocus ? 1 : 0
+        border.color: Theme.neutralBorder
         Behavior on color { ColorAnimation { duration: Theme.fastDuration } }
     }
 
