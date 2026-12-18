@@ -462,7 +462,7 @@ Singleton {
                 label: "Lock",
                 icon: "󰌾",
                 destructive: false,
-                description: "Lock the screen with hyprlock."
+                description: "Lock this session."
             },
             {
                 id: "logout",
@@ -478,7 +478,7 @@ Singleton {
                 label: "Suspend",
                 icon: "󰒲",
                 destructive: true,
-                description: "Lock the screen, then suspend using logind."
+                description: "Lock the session, then suspend using logind."
             });
         }
         if (canReboot) {
@@ -541,7 +541,10 @@ Singleton {
     }
     function runLock() {
         actionError = "";
-        Quickshell.execDetached(["hyprlock"]);
+        // Use the same logind session-lock request as manual and idle locks.
+        // Hypridle's lock_cmd remains the compatibility fallback until the
+        // Quickshell secure-lock flow passes interactive authentication tests.
+        Quickshell.execDetached(["loginctl", "lock-session"]);
     }
     function runLogout() {
         actionError = "";
@@ -555,9 +558,9 @@ Singleton {
     }
     function runSuspend() {
         actionError = "";
-        // Lock-before-suspend intent: start hyprlock, then request logind
-        // suspend after a short settle delay.
-        Quickshell.execDetached(["hyprlock"]);
+        // Request the session lock through logind before asking logind to
+        // suspend. Hypridle's sleep inhibitor waits for the lock notification.
+        Quickshell.execDetached(["loginctl", "lock-session"]);
         suspendLockTimer.restart();
     }
     function callLogind(method, arg) {
