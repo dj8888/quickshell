@@ -19,7 +19,7 @@ Singleton {
     readonly property int batteryWidth: 420
     readonly property int batteryHeight: 292
     readonly property int profileWidth: 288
-    readonly property int profileHeight: 260
+    readonly property int profileHeight: 280
     readonly property int rightPanelGap: 6
     readonly property int mediaWidth: 480
     readonly property int mediaHeight: 286

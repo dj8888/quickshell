@@ -69,10 +69,11 @@ Item {
             delegate: Rectangle {
                 id: row
                 required property var modelData
+                required property int index
                 readonly property bool selected: PowerProfiles.profile === modelData.value
                 readonly property bool hovered: rowHover.hovered
                 Layout.fillWidth: true
-                Layout.preferredHeight: 58
+                Layout.preferredHeight: 60
                 activeFocusOnTab: true
                 radius: 11
                 color: selected ? Theme.overlaySelected : hovered ? Theme.neutralHover : "transparent"
@@ -135,15 +136,19 @@ Item {
                         }
                     }
                 }
-                HoverHandler {
-                    id: rowHover
+                MouseArea {
+                    id: rowMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                }
-                TapHandler {
-                    onTapped: {
+                    onClicked: {
                         root.selectedIndex = index;
                         root.chooseProfile(row.modelData.value);
                     }
+                }
+                HoverHandler {
+                    id: rowHover
+                    cursorShape: Qt.PointingHandCursor
                 }
             }
         }
