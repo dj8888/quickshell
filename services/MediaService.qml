@@ -28,11 +28,6 @@ Singleton {
     }
 
     onChannelPeaksChanged: recordPeakSample()
-    onIsPlayingChanged: {
-        if (!isPlaying)
-            peakHistory = [];
-    }
-
     function combinedPeak(values) {
         if (!values || typeof values.length !== "number" || values.length === 0)
             return 0;

@@ -7,6 +7,7 @@ Rectangle {
     id: root
 
     default property alias content: contentRow.data
+    property alias overlayContent: overlayLayer.data
     property alias spacing: contentRow.spacing
     property int paddingLeft: 0
     property int paddingRight: 0
@@ -27,5 +28,11 @@ Rectangle {
         anchors.topMargin: root.paddingTop
         anchors.bottomMargin: root.paddingBottom
         spacing: 0
+    }
+
+    Item {
+        id: overlayLayer
+        anchors.fill: parent
+        z: 2
     }
 }

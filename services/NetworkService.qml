@@ -12,6 +12,7 @@ Singleton {
     id: root
 
     readonly property var devices: Networking.devices.values
+    readonly property bool wifiEnabled: Networking.wifiEnabled
     readonly property var wifiDevice: findWifiDevice()
     readonly property var wiredDevice: findWiredDevice()
     readonly property string routeInterface: parseDefaultRoute(route4.text, route6.text)

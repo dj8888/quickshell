@@ -7,6 +7,8 @@ Item {
     id: root
 
     visible: !NetworkService.hidden && NetworkService.kind !== "hidden"
+    opacity: AudioService.osdVisible ? 0 : 1
+    Behavior on opacity { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
     implicitWidth: visible ? iconLabel.implicitWidth : 0
     implicitHeight: BarConfig.height
 

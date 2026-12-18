@@ -7,6 +7,8 @@ Item {
     id: root
 
     visible: MediaService.isPlaying
+    opacity: AudioService.osdVisible ? 0 : 1
+    Behavior on opacity { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
     implicitWidth: visible ? CenterConfig.waveformWidth : 0
     implicitHeight: CenterConfig.waveformHeight
 

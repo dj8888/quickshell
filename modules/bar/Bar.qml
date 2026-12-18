@@ -6,6 +6,7 @@ import qs.modules.bar.center
 
 PanelWindow {
     id: bar
+    property alias centerPillWidth: centerGroup.width
 
     anchors {
         top: true
@@ -29,6 +30,8 @@ PanelWindow {
     }
 
     CenterGroup {
+        id: centerGroup
         anchors.centerIn: parent
     }
+
 }
