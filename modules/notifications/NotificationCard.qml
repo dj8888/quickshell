@@ -2,81 +2,24 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import qs.config
-import qs.services
 
+// The containing NotificationGroup owns the single card surface. This child
+// supplies only the notification's title, body, image and actionable rows.
 Item {
     id: root
     required property var notification
     property bool compact: false
-    property bool showClose: true
-    property int urgency: notification ? Number(notification.urgency) : 1
-    readonly property color stateColor: urgency === 2 ? Theme.red
-        : urgency === 0 ? Theme.textSecondary : Theme.text
 
-    implicitHeight: content.implicitHeight + 20
-
-    Rectangle {
-        anchors.fill: parent
-        radius: Theme.cardRadius
-        color: Theme.cardBackground
-        border.width: 1
-        border.color: root.urgency === 2 ? Qt.alpha(Theme.red, 0.48) : Theme.cardBorder
-    }
-    Rectangle {
-        x: 0; y: 12; width: 3; height: Math.max(22, parent.height - 24)
-        radius: 2
-        color: root.stateColor
-        opacity: root.urgency === 1 ? 0.55 : 0.9
-    }
+    implicitHeight: content.implicitHeight
 
     ColumnLayout {
         id: content
-        x: 14; y: 10
-        width: parent.width - 24
-        spacing: 7
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 9
-            Image {
-                Layout.preferredWidth: root.compact ? 38 : 34
-                Layout.preferredHeight: root.compact ? 38 : 34
-                source: root.notification ? iconSource(root.notification.appIcon) : ""
-                fillMode: Image.PreserveAspectFit
-                asynchronous: true
-                visible: source.toString().length > 0
-            }
-            Text {
-                Layout.fillWidth: true
-                text: root.notification ? (root.notification.appName || root.notification.desktopEntry || "Notification") : "Notification"
-                color: Theme.textSecondary
-                font.family: Theme.uiFontFamily
-                font.pixelSize: Theme.fontSize
-                elide: Text.ElideRight
-            }
-            Text {
-                text: timestampText()
-                color: Theme.textSecondary
-                font.family: Theme.uiFontFamily
-                font.pixelSize: Theme.fontSizeSmall + 1
-            }
-            Text {
-                visible: root.showClose && root.notification !== null
-                text: "×"
-                color: Theme.textSecondary
-                font.pixelSize: 20
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -6
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.notification.dismiss()
-                }
-            }
-        }
+        width: parent.width
+        spacing: 8
 
         MouseArea {
             Layout.fillWidth: true
-            implicitHeight: title.implicitHeight + body.implicitHeight + 3
+            implicitHeight: textBlock.implicitHeight
             cursorShape: defaultAction() ? Qt.PointingHandCursor : Qt.ArrowCursor
             onClicked: {
                 const action = defaultAction();
@@ -86,17 +29,18 @@ Item {
             ColumnLayout {
                 id: textBlock
                 anchors.fill: parent
-                spacing: 3
+                spacing: 4
                 Text {
                     id: title
                     Layout.fillWidth: true
-                    text: root.notification ? (root.notification.summary || "") : ""
+                    visible: text.length > 0
+                    text: root.notification ? String(root.notification.summary || "") : ""
                     color: Theme.textBright
                     font.family: Theme.uiFontFamily
-                    font.pixelSize: Theme.overlayTextSize + 1
+                    font.pixelSize: 15
                     font.weight: Font.DemiBold
                     wrapMode: Text.Wrap
-                    maximumLineCount: root.compact ? 2 : 3
+                    maximumLineCount: root.compact ? 2 : 4
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                 }
@@ -104,12 +48,12 @@ Item {
                     id: body
                     Layout.fillWidth: true
                     visible: text.length > 0
-                    text: root.notification ? (root.notification.body || "") : ""
-                    color: Theme.textSecondary
+                    text: root.notification ? String(root.notification.body || "") : ""
+                    color: Theme.text
                     font.family: Theme.uiFontFamily
-                    font.pixelSize: Theme.overlayTextSize
+                    font.pixelSize: 13
                     wrapMode: Text.Wrap
-                    maximumLineCount: root.compact ? 4 : 9
+                    maximumLineCount: root.compact ? 4 : 10
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                 }
@@ -118,9 +62,9 @@ Item {
 
         Image {
             Layout.fillWidth: true
-            Layout.maximumHeight: 150
+            Layout.maximumHeight: root.compact ? 112 : 176
             visible: root.notification !== null && source.toString().length > 0
-            source: root.notification ? (root.notification.image || "") : ""
+            source: root.notification ? String(root.notification.image || "") : ""
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             cache: true
@@ -128,13 +72,15 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 6
+            spacing: 7
+            visible: actionRepeater.count > 0
             Repeater {
+                id: actionRepeater
                 model: root.notification ? (root.notification.actions || []).filter(action => action.identifier !== "default") : []
                 delegate: Rectangle {
                     required property var modelData
-                    implicitWidth: actionText.implicitWidth + 20
-                    implicitHeight: 30
+                    implicitWidth: Math.min(actionText.implicitWidth + 22, parent.width)
+                    implicitHeight: 32
                     radius: 9
                     color: actionMouse.containsMouse ? Theme.neutralHover : "transparent"
                     border.width: 1
@@ -145,7 +91,8 @@ Item {
                         text: modelData.text
                         color: Theme.text
                         font.family: Theme.uiFontFamily
-                        font.pixelSize: Theme.fontSize
+                        font.pixelSize: 13
+                        elide: Text.ElideRight
                     }
                     MouseArea {
                         id: actionMouse
@@ -161,9 +108,10 @@ Item {
         RowLayout {
             visible: root.notification !== null && root.notification.hasInlineReply
             Layout.fillWidth: true
+            spacing: 8
             Rectangle {
                 Layout.fillWidth: true
-                height: 34
+                height: 36
                 radius: 8
                 color: Theme.black
                 border.width: 1
@@ -176,7 +124,7 @@ Item {
                     verticalAlignment: TextInput.AlignVCenter
                     color: Theme.text
                     font.family: Theme.uiFontFamily
-                    font.pixelSize: Theme.fontSize
+                    font.pixelSize: 13
                     clip: true
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -196,10 +144,13 @@ Item {
                 }
             }
             Rectangle {
-                width: 66; height: 34; radius: 8
+                width: 68
+                height: 36
+                radius: 8
                 color: sendMouse.containsMouse ? Theme.neutralHover : "transparent"
-                border.width: 1; border.color: Theme.neutralBorder
-                Text { anchors.centerIn: parent; text: "Send"; color: Theme.text; font.family: Theme.uiFontFamily; font.pixelSize: Theme.fontSize }
+                border.width: 1
+                border.color: Theme.neutralBorder
+                Text { anchors.centerIn: parent; text: "Send"; color: Theme.text; font.family: Theme.uiFontFamily; font.pixelSize: 13 }
                 MouseArea { id: sendMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: replyInput.submitReply() }
             }
         }
@@ -210,19 +161,5 @@ Item {
             return null;
         const actions = root.notification.actions || [];
         return actions.find(action => action.identifier === "default") || null;
-    }
-    function iconSource(name) {
-        const value = String(name || "");
-        if (!value.length)
-            return Quickshell.iconPath("dialog-information", true);
-        if (value.startsWith("/") || value.startsWith("file:") || value.startsWith("image:"))
-            return value;
-        return Quickshell.iconPath(value, true) || Quickshell.iconPath("dialog-information", true);
-    }
-    function timestampText() {
-        if (!root.notification)
-            return "";
-        const at = NotificationService.receivedAt[Number(root.notification.id)] || Date.now();
-        return Qt.formatTime(new Date(at), "hh:mm");
     }
 }

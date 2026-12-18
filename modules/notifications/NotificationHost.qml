@@ -17,10 +17,18 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: NotificationService.centerVisible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    MouseArea {
-        anchors.fill: parent
-        enabled: NotificationService.centerVisible
-        onClicked: NotificationService.closeCenter()
+    // Region mask limits input to only visible notification cards.
+    // Hardcoded for up to 4 groups (popupGroups sliced to maxVisiblePopups: 4).
+    // itemAt() references will be resolved oncepopupRepeater items are created;
+    // if unresolved, the mask defaults to no per-card filtering.
+    mask: Region {
+        Region {
+            item: NotificationService.centerVisible ? centerPanel : popupRepeater.itemAt(0)
+            radius: NotificationService.centerVisible ? Theme.overlayRadius : Theme.cardRadius
+        }
+        Region { item: NotificationService.centerVisible ? null : popupRepeater.itemAt(1); radius: Theme.cardRadius }
+        Region { item: NotificationService.centerVisible ? null : popupRepeater.itemAt(2); radius: Theme.cardRadius }
+        Region { item: NotificationService.centerVisible ? null : popupRepeater.itemAt(3); radius: Theme.cardRadius }
     }
 
     Column {
