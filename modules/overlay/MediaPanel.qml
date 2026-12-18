@@ -115,10 +115,16 @@ Item {
                         for (const sample of history)
                             rollingMean += sample.peak;
                         rollingMean = history.length ? rollingMean / history.length : 0;
-                        const deviationScale = Math.max(
-                            CenterConfig.waveformNoiseFloor * 4,
-                            rollingMean * CenterConfig.waveformDeviationRatio
-                        );
+                        let variance = 0;
+                        for (const sample of history) {
+                            const delta = sample.peak - rollingMean;
+                            variance += delta * delta;
+                        }
+                        const recentSpread = history.length ? Math.sqrt(variance / history.length) : 0;
+                        // Match the compact waveform's adaptive contrast so
+                        // the played portion remains visible through quieter
+                        // or more even sections of a track.
+                        const deviationScale = Math.max(CenterConfig.waveformNoiseFloor * 4, recentSpread * 1.25);
                         const points = [];
                         for (let i = 0; i < pointCount; ++i) {
                             const samplePosition = i * (history.length - 1) / (pointCount - 1);

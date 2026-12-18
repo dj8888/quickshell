@@ -11,7 +11,7 @@ Singleton {
     readonly property int osdHeight: 64
     readonly property int osdBarWidth: 150
     readonly property int osdIconSize: 32
-    readonly property int osdPercentSize: 12
+    readonly property int osdPercentSize: 14
     readonly property int mediaWidth: 480
     readonly property int mediaHeight: 286
     readonly property int connectivityWidth: 680

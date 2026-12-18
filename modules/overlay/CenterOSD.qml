@@ -47,7 +47,8 @@ Item {
         }
         Text {
             text: Math.round(AudioService.osdLevel * 100) + "%"
-            color: Theme.textSecondary
+            visible: AudioService.osdKind !== "keyboard"
+            color: Theme.neutralTextSecondary
             font.family: Theme.fontFamily
             font.pixelSize: OverlayConfig.osdPercentSize
             Layout.alignment: Qt.AlignVCenter

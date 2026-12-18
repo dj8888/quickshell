@@ -14,7 +14,6 @@ Singleton {
     readonly property int waveformHistoryLength: 13
     readonly property int waveformCurvePoints: 9
     readonly property real waveformEndAmplitude: 0.10
-    readonly property real waveformDeviationRatio: 0.35
     readonly property real waveformNoiseFloor: 0.0002
     readonly property real waveformRootWeight: 0.5
     readonly property real waveformLinearWeight: 0.5

@@ -41,10 +41,17 @@ Item {
             for (const sample of samples)
                 rollingMean += sample.peak;
             rollingMean /= samples.length;
-            const deviationScale = Math.max(
-                CenterConfig.waveformNoiseFloor * 4,
-                rollingMean * CenterConfig.waveformDeviationRatio
-            );
+            let variance = 0;
+            for (const sample of samples) {
+                const delta = sample.peak - rollingMean;
+                variance += delta * delta;
+            }
+            const recentSpread = Math.sqrt(variance / samples.length);
+            // Normalize against the recent dynamics, not a fraction of the
+            // average level. Otherwise steady passages (often later in a
+            // track) collapse into a nearly flat line. The separate mapped
+            // amplitude below still scales the shape by actual audio level.
+            const deviationScale = Math.max(CenterConfig.waveformNoiseFloor * 4, recentSpread * 1.25);
 
             for (let i = 0; i < curvePointCount; ++i) {
                 const samplePosition = i * (samples.length - 1) / (curvePointCount - 1);
