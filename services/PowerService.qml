@@ -541,10 +541,9 @@ Singleton {
     }
     function runLock() {
         actionError = "";
-        // Use the same logind session-lock request as manual and idle locks.
-        // Hypridle's lock_cmd remains the compatibility fallback until the
-        // Quickshell secure-lock flow passes interactive authentication tests.
-        Quickshell.execDetached(["loginctl", "lock-session"]);
+        // Use the existing Quickshell secure-lock route directly; the WlSessionLock
+        // owner stays in the long-lived shell singleton.
+        LockService.requestLock();
     }
     function runLogout() {
         actionError = "";
@@ -558,9 +557,9 @@ Singleton {
     }
     function runSuspend() {
         actionError = "";
-        // Request the session lock through logind before asking logind to
-        // suspend. Hypridle's sleep inhibitor waits for the lock notification.
-        Quickshell.execDetached(["loginctl", "lock-session"]);
+        // Request the Quickshell secure lock first; Hypridle's sleep inhibitor
+        // waits for the Wayland lock notification before allowing suspend.
+        LockService.requestLock();
         suspendLockTimer.restart();
     }
     function callLogind(method, arg) {
