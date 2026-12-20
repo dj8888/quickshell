@@ -22,7 +22,15 @@ Singleton {
     readonly property var connectedWifi: findConnectedWifi(root.activeDevice)
     readonly property string kind: findKind()
     readonly property string icon: findIcon()
-    readonly property color iconColor: kind === "disconnected" ? Theme.red : Theme.text
+    readonly property color iconColor: {
+        if (root.kind === "wifi")
+            return root.signalStrength >= 50 ? Theme.green : Theme.yellow;
+        if (root.kind === "wired" || root.kind === "usb")
+            return Theme.green;
+        if (root.kind === "disconnected")
+            return Theme.red;
+        return Theme.text;
+    }
     // Quickshell exposes WifiNetwork.signalStrength as 0.0–1.0, while
     // NetworkManager's UI/diagnostics show the equivalent 0–100 percentage.
     readonly property real signalStrength: connectedWifi

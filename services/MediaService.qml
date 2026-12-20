@@ -12,6 +12,11 @@ Singleton {
 
     readonly property var currentPlayer: selectPlayer()
     readonly property bool isPlaying: currentPlayer ? currentPlayer.isPlaying : false
+    // Reject unsupported lengths and sentinel values (for example INT64_MAX/1e6
+    // => 153722867280 seconds) used by live streams; a real track fits in a year.
+    readonly property real maximumFiniteDuration: 365 * 24 * 60 * 60
+    readonly property bool hasFiniteDuration: hasFiniteDurationFor(currentPlayer)
+    readonly property bool isLiveStream: !!currentPlayer && !hasFiniteDuration
 
     // The monitor listens to the actual default output sink only while an
     // MPRIS player is Playing. Quickshell reports channel peaks on a 0..1 scale.
@@ -85,6 +90,17 @@ Singleton {
         }
 
         root.peakHistory = history;
+    }
+
+    function isValidFiniteDuration(value) {
+        const seconds = Number(value);
+        return Number.isFinite(seconds) && seconds > 0 && seconds <= root.maximumFiniteDuration;
+    }
+
+    function hasFiniteDurationFor(player) {
+        return !!player
+            && player.lengthSupported === true
+            && root.isValidFiniteDuration(player.length);
     }
 
     function usablePlayer(player) {

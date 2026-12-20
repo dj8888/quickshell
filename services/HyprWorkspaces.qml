@@ -1,5 +1,6 @@
 pragma Singleton
 
+import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import qs.config
@@ -10,6 +11,74 @@ Singleton {
 
     readonly property var visibleWorkspaces: buildVisibleWorkspaces()
     readonly property var activeWindow: buildActiveWindow()
+    readonly property string scratchpadWorkspaceName: "special:" + BarConfig.scratchpadName
+    property var specialMonitorState: ({})
+    readonly property bool specialWorkspaceActive: {
+        for (const monitorName in specialMonitorState) {
+            if (specialMonitorState[monitorName] === root.scratchpadWorkspaceName)
+                return true;
+        }
+        return false;
+    }
+
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (!event)
+                return;
+            if (event.name === "activespecial" || event.name === "activespecialv2") {
+                const fields = String(event.data || "").split(",");
+                const monitorName = (fields.length >= 3 ? fields[2] : fields[1]) || "default";
+                root.applySpecialState(monitorName, fields[0] || "");
+            } else if (event.name === "destroyworkspacev2") {
+                const fields = String(event.data || "").split(",");
+                const name = fields[1] || fields[0] || "";
+                if (name.startsWith("special:")) {
+                    const next = {};
+                    const current = root.specialMonitorState || {};
+                    for (const monitorName in current) {
+                        if (current[monitorName] !== name)
+                            next[monitorName] = current[monitorName];
+                    }
+                    root.specialMonitorState = next;
+                }
+            } else if (event.name === "configreloaded"
+                || event.name === "monitoraddedv2"
+                || event.name === "monitorremoved") {
+                Qt.callLater(root.syncSpecialWorkspaceState);
+            }
+        }
+    }
+
+    Component.onCompleted: syncSpecialWorkspaceState()
+
+    function applySpecialState(monitorName, workspaceName) {
+        const next = {};
+        const current = root.specialMonitorState || {};
+        for (const key in current)
+            next[key] = current[key];
+        const name = String(workspaceName || "");
+        if (name.startsWith("special:"))
+            next[monitorName] = name;
+        else
+            delete next[monitorName];
+        root.specialMonitorState = next;
+    }
+
+    function syncSpecialWorkspaceState() {
+        const monitors = Hyprland.monitors ? Hyprland.monitors.values : [];
+        const next = {};
+        for (const monitor of monitors) {
+            if (!monitor || !monitor.name)
+                continue;
+            const ipc = monitor.lastIpcObject || {};
+            const special = ipc["specialWorkspace"] || {};
+            const name = String(special.name || "");
+            if (name.startsWith("special:"))
+                next[monitor.name] = name;
+        }
+        root.specialMonitorState = next;
+    }
 
     function windowClass(toplevel) {
         if (!toplevel)
@@ -61,8 +130,8 @@ Singleton {
             isSpecial: isSpecial,
             isScratchpad: isScratchpad,
             label: isScratchpad ? BarConfig.scratchpadLabel : String(id),
-            focused: workspace ? workspace.focused : false,
-            active: workspace ? workspace.active : false,
+            focused: isSpecial ? root.specialWorkspaceActive : (workspace ? workspace.focused : false),
+            active: isSpecial ? root.specialWorkspaceActive : (workspace ? workspace.active : false),
             urgent: workspace ? workspace.urgent : false,
             apps: root.groupWindows(toplevels || [])
         };
@@ -72,7 +141,7 @@ Singleton {
         const hyprWorkspaces = Hyprland.workspaces ? Hyprland.workspaces.values : [];
         const toplevels = Hyprland.toplevels ? Hyprland.toplevels.values : [];
         const persistentIds = BarConfig.persistentWorkspaces;
-        const scratchpadName = "special:" + BarConfig.scratchpadName;
+        const scratchpadName = root.scratchpadWorkspaceName;
 
         const byName = {};
         for (const workspace of hyprWorkspaces)
@@ -169,7 +238,13 @@ Singleton {
             return;
 
         if (entry.isSpecial) {
-            Hyprland.dispatch("togglespecialworkspace " + BarConfig.scratchpadName);
+            const name = BarConfig.scratchpadName;
+            if (Hyprland.usingLua) {
+                const escaped = name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+                Hyprland.dispatch('hl.dsp.workspace.toggle_special("' + escaped + '")');
+            } else {
+                Hyprland.dispatch("togglespecialworkspace " + name);
+            }
         } else if (entry.workspace) {
             entry.workspace.activate();
         } else {

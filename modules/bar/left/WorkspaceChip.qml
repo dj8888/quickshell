@@ -13,14 +13,20 @@ Rectangle {
     signal activateRequested()
 
     readonly property bool hovered: hoverArea.containsMouse
+    readonly property bool specialActive: root.workspace
+        && root.workspace.isSpecial
+        && (root.workspace.active || root.workspace.focused)
 
     implicitWidth: content.implicitWidth + BarConfig.workspaceChipPadding * 2
     implicitHeight: BarConfig.height
     color: root.workspace.urgent
         ? Theme.urgent
-        : root.workspace.focused
-            ? Theme.activeWorkspaceBackground
-            : "transparent"
+        : root.specialActive
+            ? Qt.rgba(Theme.yellow.r, Theme.yellow.g, Theme.yellow.b, 0.12)
+            : root.workspace.focused
+                ? Theme.activeWorkspaceBackground
+                : "transparent"
+    Behavior on color { ColorAnimation { duration: Theme.fastDuration } }
 
     RowLayout {
         id: content
@@ -29,10 +35,10 @@ Rectangle {
 
         Text {
             text: root.workspace.label
-            color: Theme.textBright
+            color: root.specialActive ? Theme.yellow : Theme.textBright
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSize
-            font.weight: root.workspace.focused ? Font.Bold : Font.DemiBold
+            font.weight: root.workspace.focused || root.specialActive ? Font.Bold : Font.DemiBold
             Layout.alignment: Qt.AlignVCenter
         }
 
@@ -79,8 +85,8 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: Theme.underlineHeight
-        color: Theme.underline
-        visible: root.workspace.focused || root.hovered
+        color: root.specialActive ? Theme.yellow : Theme.underline
+        visible: root.workspace.focused || root.specialActive || root.hovered
     }
 
     MouseArea {

@@ -36,7 +36,15 @@ Item {
                 color: Theme.textBright
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.overlayTextSize + 1
-                onTextChanged: { root.query = text; root.selectedIndex = 0; }
+                onTextChanged: {
+                    root.query = text;
+                    root.selectedIndex = 0;
+                    Qt.callLater(function() {
+                        root.clampSelection();
+                        if (root.filtered.length > 0)
+                            list.positionViewAtIndex(0, ListView.Beginning);
+                    });
+                }
                 onAccepted: root.launchSelected()
                 Keys.onPressed: function(event) {
                     if ([Qt.Key_Up, Qt.Key_Left, Qt.Key_Down, Qt.Key_Right].includes(event.key)) {
@@ -55,6 +63,10 @@ Item {
             spacing: 4
             model: root.filtered
             currentIndex: root.selectedIndex
+            boundsBehavior: Flickable.StopAtBounds
+            onCurrentIndexChanged: root.syncFromList(currentIndex)
+            onCountChanged: root.clampSelection()
+
             delegate: Rectangle {
                 required property var modelData
                 required property int index
@@ -62,6 +74,7 @@ Item {
                 height: 56
                 radius: 12
                 color: index === root.selectedIndex ? Theme.overlaySelected : (appMouse.containsMouse ? Theme.hoverBackground : "transparent")
+                Behavior on color { ColorAnimation { duration: Theme.fastDuration } }
                 Image {
                     x: 12
                     width: 30
@@ -109,8 +122,12 @@ Item {
                     id: appMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onEntered: root.selectedIndex = index
-                    onClicked: root.launchEntry(modelData)
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.selectedIndex = index;
+                        root.syncFromList(index);
+                        root.launchEntry(modelData);
+                    }
                 }
             }
             Text {
@@ -126,17 +143,44 @@ Item {
 
     Component.onCompleted: search.forceActiveFocus()
     onSelectedIndexChanged: {
+        const next = clampIndex(selectedIndex);
+        if (next !== selectedIndex) {
+            selectedIndex = next;
+            return;
+        }
         if (filtered.length > 0)
-            list.positionViewAtIndex(selectedIndex, ListView.Contain);
+            list.positionViewAtIndex(next, ListView.Contain);
+    }
+    onFilteredChanged: {
+        clampSelection();
+        if (filtered.length > 0)
+            Qt.callLater(function() {
+                list.positionViewAtIndex(root.selectedIndex, ListView.Contain);
+            });
     }
 
+    function clampIndex(index) {
+        if (filtered.length === 0)
+            return 0;
+        return Math.max(0, Math.min(filtered.length - 1, Number(index) || 0));
+    }
+    function clampSelection() {
+        const next = clampIndex(selectedIndex);
+        if (next !== selectedIndex)
+            selectedIndex = next;
+    }
+    function syncFromList(index) {
+        const next = clampIndex(index);
+        if (next !== selectedIndex)
+            selectedIndex = next;
+    }
     function moveSelection(key) {
         if (filtered.length === 0)
             return;
         if (key === Qt.Key_Up || key === Qt.Key_Left)
-            selectedIndex = Math.max(0, selectedIndex - 1);
+            selectedIndex = clampIndex(selectedIndex - 1);
         else
-            selectedIndex = Math.min(filtered.length - 1, selectedIndex + 1);
+            selectedIndex = clampIndex(selectedIndex + 1);
     }
 
     function filterEntries(text) {
@@ -160,6 +204,17 @@ Item {
         }
         return 1000 + all.length;
     }
-    function launchSelected() { if (filtered.length) launchEntry(filtered[Math.max(0, selectedIndex)]); }
-    function launchEntry(entry) { entry.execute(); OverlayManager.close(); }
+    function launchSelected() {
+        if (!filtered.length)
+            return;
+        const index = clampIndex(selectedIndex);
+        selectedIndex = index;
+        launchEntry(filtered[index]);
+    }
+    function launchEntry(entry) {
+        if (!entry)
+            return;
+        entry.execute();
+        OverlayManager.close();
+    }
 }

@@ -10,6 +10,10 @@ Item {
     property var player: MediaService.currentPlayer
 
     readonly property int artworkSize: root.embedded ? 170 : 150
+    readonly property bool isPlaying: root.player ? root.player.isPlaying : false
+    readonly property bool hasFiniteDuration: MediaService.hasFiniteDurationFor(root.player)
+    readonly property bool isLiveStream: !!root.player && !root.hasFiniteDuration
+    readonly property string albumText: root.player ? (root.player.trackAlbum || "") : ""
 
     ColumnLayout {
         anchors.fill: parent
@@ -66,14 +70,76 @@ Item {
                     font.pixelSize: Theme.overlayTextSize
                     elide: Text.ElideRight
                 }
-                Text {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: root.player ? (root.player.trackAlbum || "") : ""
-                    color: Theme.textSecondary
-                    font.family: Theme.uiFontFamily
-                    font.pixelSize: Theme.overlayMutedSize
-                    elide: Text.ElideRight
-                    visible: text.length > 0
+                    spacing: 8
+                    visible: root.isLiveStream || root.albumText.length > 0
+
+                    Rectangle {
+                        visible: root.isLiveStream
+                        Layout.preferredHeight: 20
+                        Layout.preferredWidth: liveBadgeRow.implicitWidth + 16
+                        radius: 10
+                        color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.12)
+                        border.width: 1
+                        border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.35)
+
+                        Row {
+                            id: liveBadgeRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            Rectangle {
+                                id: liveDot
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 6
+                                height: 6
+                                radius: 3
+                                color: Theme.red
+                                opacity: 1
+
+                                SequentialAnimation {
+                                    id: liveDotPulse
+                                    loops: Animation.Infinite
+                                    running: root.isLiveStream && root.isPlaying
+                                    NumberAnimation {
+                                        target: liveDot
+                                        property: "opacity"
+                                        to: 0.3
+                                        duration: 650
+                                        easing.type: Easing.InOutSine
+                                    }
+                                    NumberAnimation {
+                                        target: liveDot
+                                        property: "opacity"
+                                        to: 1.0
+                                        duration: 650
+                                        easing.type: Easing.InOutSine
+                                    }
+                                    onRunningChanged: if (!running) liveDot.opacity = 1
+                                }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "LIVE"
+                                color: Theme.red
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 9
+                                font.weight: Font.DemiBold
+                                font.letterSpacing: 0.5
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.albumText
+                        color: Theme.textSecondary
+                        font.family: Theme.uiFontFamily
+                        font.pixelSize: Theme.overlayMutedSize
+                        elide: Text.ElideRight
+                        visible: root.albumText.length > 0
+                    }
                 }
                 Item { Layout.fillHeight: true }
             }
@@ -86,7 +152,7 @@ Item {
                 id: progressTrack
                 Layout.fillWidth: true
                 height: 22
-                activeFocusOnTab: root.player && root.player.canSeek && root.player.lengthSupported
+                activeFocusOnTab: root.player && root.player.canSeek && root.hasFiniteDuration
                 Keys.onPressed: function(event) {
                     if (event.key === Qt.Key_Left) root.seekBy(-10);
                     else if (event.key === Qt.Key_Right) root.seekBy(10);
@@ -110,17 +176,35 @@ Item {
                     Connections {
                         target: root
                         function onPositionChanged() { progressWave.requestPaint(); }
+                        function onPlayerChanged() { progressWave.requestPaint(); }
+                        function onHasFiniteDurationChanged() { progressWave.requestPaint(); }
+                        function onIsLiveStreamChanged() { progressWave.requestPaint(); }
                     }
                     onPaint: {
                         const context = getContext("2d");
                         context.clearRect(0, 0, width, height);
                         const history = MediaService.peakHistory || [];
-                        const pointCount = Math.max(2, Math.min(CenterConfig.waveformCurvePoints, history.length));
+                        const live = root.isLiveStream;
+                        const progressWidth = live ? width : width * root.progressRatio();
+                        const drawableWidth = live ? width : progressWidth;
                         const center = height / 2;
-                        const progressWidth = width * root.progressRatio();
                         const amplitudeRange = height * 0.46;
                         const minY = CenterConfig.waveformStrokeWidth / 2;
                         const maxY = height - minY;
+
+                        context.lineWidth = 2;
+                        context.lineCap = "round";
+                        context.lineJoin = "round";
+                        context.beginPath();
+                        context.moveTo(0, center);
+                        context.lineTo(width, center);
+                        context.strokeStyle = Theme.overlayElevated;
+                        context.stroke();
+
+                        if (history.length === 0)
+                            return;
+
+                        const pointCount = Math.max(2, Math.min(CenterConfig.waveformCurvePoints, history.length));
                         let rollingMean = 0;
                         for (const sample of history)
                             rollingMean += sample.peak;
@@ -155,7 +239,10 @@ Item {
                             const endFactor = i === 0 || i === pointCount - 1
                                 ? CenterConfig.waveformEndAmplitude : 1;
                             const y = center - deviation * magnitude * endFactor * amplitudeRange;
-                            points.push({ x: progressWidth * i / (pointCount - 1), y: Math.max(minY, Math.min(maxY, y)) });
+                            points.push({
+                                x: drawableWidth * i / (pointCount - 1),
+                                y: Math.max(minY, Math.min(maxY, y))
+                            });
                         }
                         function tracePath() {
                             context.beginPath();
@@ -170,15 +257,13 @@ Item {
                                                       p2.x, p2.y);
                             }
                         }
-                        context.lineWidth = 2;
-                        context.lineCap = "round";
-                        context.lineJoin = "round";
-                        context.beginPath();
-                        context.moveTo(0, center);
-                        context.lineTo(width, center);
-                        context.strokeStyle = Theme.overlayElevated;
-                        context.stroke();
-                        if (!playbackActive && progressWidth > 1) {
+                        if (live) {
+                            if (history.length > 1) {
+                                tracePath();
+                                context.strokeStyle = Theme.text;
+                                context.stroke();
+                            }
+                        } else if (!playbackActive && progressWidth > 1) {
                             context.beginPath();
                             context.moveTo(0, center);
                             context.lineTo(progressWidth, center);
@@ -193,15 +278,26 @@ Item {
                 }
                 MouseArea {
                     anchors.fill: parent
-                    enabled: root.player && root.player.canSeek && root.player.lengthSupported
+                    enabled: root.player && root.player.canSeek && root.hasFiniteDuration
                     onClicked: root.seekTo(mouse.x / width)
                 }
             }
             RowLayout {
                 Layout.fillWidth: true
-                Text { text: root.formatTime(root.position); color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.overlayMutedSize }
+                Text {
+                    text: root.formatTime(root.position)
+                    color: Theme.textSecondary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.overlayMutedSize
+                }
                 Item { Layout.fillWidth: true }
-                Text { text: root.player && root.player.lengthSupported ? root.formatTime(root.player.length) : "--:--"; color: Theme.textSecondary; font.family: Theme.fontFamily; font.pixelSize: Theme.overlayMutedSize }
+                Text {
+                    text: root.hasFiniteDuration ? root.formatTime(root.player.length) : "--:--"
+                    color: Theme.textSecondary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.overlayMutedSize
+                    visible: !root.isLiveStream
+                }
             }
         }
 
@@ -210,7 +306,7 @@ Item {
             spacing: root.embedded ? 7 : 11
             SeekButton {
                 icon: "↶"
-                enabled: root.player && root.player.canSeek
+                enabled: root.player && root.player.canSeek && root.hasFiniteDuration
                 onClicked: root.seekBy(-10)
             }
             OverlayButton {
@@ -241,7 +337,7 @@ Item {
             }
             SeekButton {
                 icon: "↷"
-                enabled: root.player && root.player.canSeek
+                enabled: root.player && root.player.canSeek && root.hasFiniteDuration
                 onClicked: root.seekBy(10)
             }
         }
@@ -258,12 +354,12 @@ Item {
     Component.onCompleted: Qt.callLater(function() {
         if (root.player && root.player.canTogglePlaying)
             playPauseButton.forceActiveFocus();
-        else if (root.player && root.player.canSeek && root.player.lengthSupported)
+        else if (root.player && root.player.canSeek && root.hasFiniteDuration)
             progressTrack.forceActiveFocus();
     })
 
     function progressRatio() {
-        if (!root.player || !root.player.lengthSupported || root.player.length <= 0) return 0;
+        if (!root.hasFiniteDuration || !root.player || root.player.length <= 0) return 0;
         return Math.max(0, Math.min(1, root.position / root.player.length));
     }
     function mapAmplitude(rawPeak) {
@@ -278,24 +374,25 @@ Item {
         return mapped * CenterConfig.waveformMaximumAmplitude;
     }
     function seekTo(ratio) {
-        if (root.player && root.player.canSeek && root.player.lengthSupported) {
-            root.position = root.player.length * ratio;
-            root.player.position = root.position;
-        }
+        if (!root.player || !root.player.canSeek || !root.hasFiniteDuration)
+            return;
+        const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
+        root.position = root.player.length * clamped;
+        root.player.position = root.position;
     }
     function seekBy(seconds) {
-        if (!root.player || !root.player.canSeek)
+        if (!root.player || !root.player.canSeek || !root.hasFiniteDuration)
             return;
 
-        let target = Math.max(0, root.position + seconds);
-        if (root.player.lengthSupported && root.player.length > 0)
-            target = Math.min(target, root.player.length);
+        let target = Math.max(0, root.position + Number(seconds || 0));
+        target = Math.min(target, root.player.length);
 
         root.position = target;
         root.player.position = target;
     }
     function formatTime(seconds) {
-        const value = Math.max(0, Math.floor(Number(seconds) || 0));
+        const numeric = Number(seconds);
+        const value = Number.isFinite(numeric) ? Math.max(0, Math.floor(numeric)) : 0;
         return Math.floor(value / 60) + ":" + String(value % 60).padStart(2, "0");
     }
 }

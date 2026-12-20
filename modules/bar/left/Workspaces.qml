@@ -26,18 +26,8 @@ Row {
 
             WorkspaceChip {
                 workspace: chipRow.modelData
-                onActivateRequested: HyprWorkspaces.focusWorkspace(workspace)
+                onActivateRequested: HyprWorkspaces.focusWorkspace(chipRow.modelData)
             }
-        }
-    }
-
-    WheelHandler {
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onWheel: function(event) {
-            if (event.angleDelta.y > 0)
-                HyprWorkspaces.scrollUp();
-            else if (event.angleDelta.y < 0)
-                HyprWorkspaces.scrollDown();
         }
     }
 }

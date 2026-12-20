@@ -54,7 +54,10 @@ Singleton {
     readonly property real displayBrightness: BrightnessService.level
     readonly property real keyboardBrightness: ratio(keyboardValue.text(), keyboardMax.text())
     readonly property bool keyboardBacklightAvailable: Number(String(keyboardMax.text() || "").trim()) > 0
-    property bool baselineReady: false
+    property bool outputBaselineReady: false
+    property bool inputBaselineReady: false
+    property var outputBaselineSink: null
+    property var inputBaselineSource: null
     property real previousOutputVolume: 0
     property bool previousOutputMuted: false
     property real previousInputVolume: 0
@@ -75,8 +78,22 @@ Singleton {
     FileView { id: keyboardValue; path: "/sys/class/leds/tpacpi::kbd_backlight/brightness"; watchChanges: true; printErrors: false; onFileChanged: reload(); onTextChanged: root.inspectKeyboardBrightness() }
     FileView { id: keyboardMax; path: "/sys/class/leds/tpacpi::kbd_backlight/max_brightness"; watchChanges: true; printErrors: false; onFileChanged: reload(); onTextChanged: root.inspectKeyboardBrightness() }
 
-    onSinkChanged: baselineReady = false
-    onSourceChanged: baselineReady = false
+    onSinkChanged: {
+        outputBaselineReady = false;
+        inspectOutput();
+    }
+    onSourceChanged: {
+        inputBaselineReady = false;
+        inspectInput();
+    }
+    onOutputReadyChanged: {
+        outputBaselineReady = false;
+        inspectOutput();
+    }
+    onInputReadyChanged: {
+        inputBaselineReady = false;
+        inspectInput();
+    }
     onOutputVolumeChanged: inspectOutput()
     onOutputMutedChanged: inspectOutput()
     onInputVolumeChanged: inspectInput()
@@ -89,22 +106,47 @@ Singleton {
         onTriggered: root.osdVisible = false
     }
 
-    function syncBaseline() {
+    function syncOutputBaseline() {
         previousOutputVolume = outputVolume;
         previousOutputMuted = outputMuted;
+        outputBaselineSink = sink;
+        outputBaselineReady = true;
+    }
+    function syncInputBaseline() {
         previousInputVolume = inputVolume;
         previousInputMuted = inputMuted;
-        baselineReady = true;
+        inputBaselineSource = source;
+        inputBaselineReady = true;
     }
     function inspectOutput() {
-        if (!baselineReady) { syncBaseline(); return; }
+        // A Bluetooth profile change or node rebind can transiently withdraw the
+        // sink or expose volume 0 before PipeWire provides the new node's volume.
+        // Never turn that transition into a speaker OSD; re-baseline once the
+        // output node is actually ready instead.
+        if (!outputReady) {
+            outputBaselineReady = false;
+            outputBaselineSink = null;
+            return;
+        }
+        if (!outputBaselineReady || sink !== outputBaselineSink) {
+            syncOutputBaseline();
+            return;
+        }
         if (Math.abs(outputVolume - previousOutputVolume) < 0.001 && outputMuted === previousOutputMuted) return;
         previousOutputVolume = outputVolume;
         previousOutputMuted = outputMuted;
         present("volume", outputVolume, outputMuted);
     }
     function inspectInput() {
-        if (!baselineReady) { syncBaseline(); return; }
+        if (!inputReady) {
+            inputBaselineReady = false;
+            inputBaselineSource = null;
+            return;
+        }
+        if (!inputBaselineReady || source !== inputBaselineSource) {
+            syncInputBaseline();
+            return;
+        }
         if (Math.abs(inputVolume - previousInputVolume) < 0.001 && inputMuted === previousInputMuted) return;
         previousInputVolume = inputVolume;
         previousInputMuted = inputMuted;
