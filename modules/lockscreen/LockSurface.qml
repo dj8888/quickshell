@@ -168,28 +168,6 @@ WlSessionLockSurface {
                 font.pixelSize: LockConfig.dateSize
                 font.weight: Font.DemiBold
             }
-
-            Row {
-                anchors.left: parent.left
-                anchors.leftMargin: 4
-                spacing: 9
-                Rectangle {
-                    width: 20
-                    height: 2
-                    radius: 1
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: Theme.accentSecondary
-                    opacity: 0.85
-                }
-                Text {
-                    text: Quickshell.env("USER")
-                    color: Theme.text
-                    opacity: 0.86
-                    font.family: Theme.uiFontFamily
-                    font.pixelSize: LockConfig.secondarySize
-                    font.weight: Font.Medium
-                }
-            }
         }
 
         // Right authentication card: compact SpaceBlack surface on the
